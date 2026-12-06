@@ -7,10 +7,11 @@
  * what Bun.file reported, which this server replaced; it is the same server
  * as the compute and network-services-operator consumer plugins.
  */
-import { createReadStream, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
+import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream";
 
@@ -88,21 +89,28 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   });
 }
 
-const server = createServer(
-  {
-    cert: readFileSync(join(TLS_DIR, "tls.crt")),
-    key: readFileSync(join(TLS_DIR, "tls.key")),
-  },
-  (req, res) => {
-    handle(req, res).catch(() => {
-      if (res.headersSent) {
-        res.destroy();
-      } else {
-        notFound(res);
-      }
-    });
-  },
-);
+function onRequest(req: IncomingMessage, res: ServerResponse): void {
+  handle(req, res).catch(() => {
+    if (res.headersSent) {
+      res.destroy();
+    } else {
+      notFound(res);
+    }
+  });
+}
+
+// TLS when a certificate is mounted at /etc/tls; plain HTTP otherwise, for
+// clusters where the ingress terminates TLS in front of this server.
+const isTlsMounted = existsSync(join(TLS_DIR, "tls.crt")) && existsSync(join(TLS_DIR, "tls.key"));
+const server = isTlsMounted
+  ? createHttpsServer(
+      {
+        cert: readFileSync(join(TLS_DIR, "tls.crt")),
+        key: readFileSync(join(TLS_DIR, "tls.key")),
+      },
+      onRequest,
+    )
+  : createHttpServer(onRequest);
 
 // Callers (the portal servers) pool connections, so do not close idle sockets
 // before them; this matches auth-ui, staff-portal and agents.datum.net.
@@ -110,7 +118,7 @@ server.keepAliveTimeout = 75_000;
 server.headersTimeout = 76_000;
 
 server.listen(PORT, HOST, () => {
-  console.log(`Serving ${DIST_DIR} on https://${HOST}:${PORT}`);
+  console.log(`Serving ${DIST_DIR} on ${isTlsMounted ? "https" : "http"}://${HOST}:${PORT}`);
 });
 
 let shuttingDown = false;
