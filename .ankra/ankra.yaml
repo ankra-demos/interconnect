@@ -95,8 +95,3 @@ options:
     default: "false"
     required: false
     description: "Also redirect plain HTTP to HTTPS on your own domains. Leave it off if something in front of the cluster, such as Cloudflare with Flexible SSL, ends TLS and forwards plain HTTP. It needs ingress_https_redirect on, and your own domains never get an HSTS header."
-components:
-  - name: "interconnect"
-    subdir: "ui/consumer"
-    dockerfile: "Dockerfile"
-    container_port: 8443
