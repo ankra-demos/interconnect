@@ -19,7 +19,7 @@ const DIST_DIR = resolve(import.meta.dirname, "dist");
 const REAL_DIST_DIR = await realpath(DIST_DIR);
 const TLS_DIR = "/etc/tls";
 const PORT = 8443;
-const HOST = "0.0.0.0";
+const HOST = process.env.HOST ?? "::";
 const SHUTDOWN_DEADLINE_MS = 25_000;
 
 const MIME_TYPES: Record<string, string> = {
